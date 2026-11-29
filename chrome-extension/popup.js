@@ -162,6 +162,7 @@ function renderStreams(items) {
 clearBtn.addEventListener("click", async () => {
   if (activeTabId == null) return;
   await chrome.runtime.sendMessage({ type: "CLEAR_STREAMS", tabId: activeTabId });
+  keyInput.value = "";
   renderStreams([]);
 });
 
@@ -198,11 +199,27 @@ function detectVideoPage(tab) {
   };
 }
 
+// Popup açıkken yeni anahtar gelirse kutuyu anında güncelle
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "session" && activeTabId != null) {
+    const keyName = `keys_${activeTabId}`;
+    if (changes[keyName] && Array.isArray(changes[keyName].newValue)) {
+      keyInput.value = cleanKeys(changes[keyName].newValue.join(" "));
+    }
+  }
+});
+
 async function init() {
   checkBridge();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab && tab.id != null) {
     activeTabId = tab.id;
+
+    const keyRes = await chrome.runtime.sendMessage({ type: "GET_KEYS", tabId: activeTabId });
+    if (keyRes && Array.isArray(keyRes.keys) && keyRes.keys.length > 0) {
+      keyInput.value = cleanKeys(keyRes.keys.join(" "));
+    }
+
     const res = await chrome.runtime.sendMessage({ type: "GET_STREAMS", tabId: activeTabId });
     const items = (res && res.items) ? [...res.items] : [];
     const pageVideo = detectVideoPage(tab);

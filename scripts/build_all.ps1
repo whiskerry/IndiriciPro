@@ -65,10 +65,15 @@ foreach ($tool in @("N_m3u8DL-RE.exe", "ffmpeg.exe", "mp4decrypt.exe", "yt-dlp.e
     }
 }
 
-Write-Host "[3/4] IndiriciPro_Portable.zip paketleniyor..." -ForegroundColor Cyan
+Write-Host "[3/4] IndiriciPro_Portable.zip ve IndiriciPro_Chrome_Extension.zip paketleniyor..." -ForegroundColor Cyan
 $ZipPath = Join-Path $ReleaseDir "IndiriciPro_Portable.zip"
 if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
 & $PythonExe -c "import zipfile; from pathlib import Path; src=Path(r'$PortableDir'); dst=Path(r'$ZipPath'); zf=zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED,compresslevel=6); [zf.write(p, p.relative_to(src)) for p in src.rglob('*') if p.is_file()]; zf.close()"
+
+$ExtDir = Join-Path $Root "chrome-extension"
+$ExtZipPath = Join-Path $ReleaseDir "IndiriciPro_Chrome_Extension.zip"
+if (Test-Path $ExtZipPath) { Remove-Item -Force $ExtZipPath }
+& $PythonExe -c "import zipfile; from pathlib import Path; src=Path(r'$ExtDir'); dst=Path(r'$ExtZipPath'); zf=zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED,compresslevel=6); [zf.write(p, p.relative_to(src)) for p in src.rglob('*') if p.is_file()]; zf.close()"
 
 Write-Host "[4/4] Inno Setup ile IndiriciPro_Setup.exe olusturuluyor..." -ForegroundColor Cyan
 if (Test-Path $IsccExe) {

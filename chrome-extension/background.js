@@ -14,6 +14,22 @@ async function setTabStreams(tabId, items) {
   updateBadge(tabId, items.length);
 }
 
+// Sekme bazlı yakalanan DRM anahtarları
+async function getTabKeys(tabId) {
+  const key = `keys_${tabId}`;
+  const res = await chrome.storage.session.get(key);
+  return Array.isArray(res[key]) ? res[key] : [];
+}
+
+async function addTabKey(tabId, newKey) {
+  const key = `keys_${tabId}`;
+  const list = await getTabKeys(tabId);
+  if (!list.includes(newKey)) {
+    list.push(newKey);
+    await chrome.storage.session.set({ [key]: list });
+  }
+}
+
 function updateBadge(tabId, count) {
   const text = count > 0 ? String(count) : "";
   chrome.action.setBadgeText({ tabId, text }).catch(() => {});
@@ -41,7 +57,6 @@ function cleanTitle(rawTitle) {
   if (parts.length > 0) {
     t = parts[0];
   }
-  // TV+ vb. sitelerdeki sondaki "izle", "full izle", "hd izle", "canlı izle" eklerini temizle
   t = t.replace(/\s+(?:full\s+hd\s+|hd\s+|full\s+|canl[ıi]\s+|t[üu]rk[çc]e\s+dublaj\s+|altyaz[ıi]l[ıi]\s+|tek\s+par[çc]a\s+)?[iİıI]zle\s*$/gi, "").trim();
   return t;
 }
@@ -52,7 +67,6 @@ const SEGMENT_SKIP_RE = /(?:^|\/|_|-)(?:seg|segment|chunk|frag|part|init)[-_]?\d
 function detectMediaInfo(url) {
   if (!url || !url.startsWith("http")) return null;
   const low = url.toLowerCase();
-  // YouTube ham googlevideo parça isteklerini listeyi kirletmemesi için atla (sayfa linki yakalanır)
   if (low.includes("googlevideo.com/videoplayback")) return null;
 
   const clean = low.split("?")[0];
@@ -84,7 +98,6 @@ chrome.webRequest.onBeforeRequest.addListener(
     const platform = detectPlatform(url);
     const isManifest = media.kind === "DASH" || media.kind === "HLS";
 
-    // DRM platformlarının (beIN, TV+, Tivibu vb.) DASH/HLS içindeki ham .mp4/.ts akış parçalarını gizle
     if (!isManifest && (DRM_PLATFORMS.has(platform) || url.toLowerCase().includes("_dash_"))) {
       return;
     }
@@ -97,15 +110,12 @@ chrome.webRequest.onBeforeRequest.addListener(
 
     const list = await getTabStreams(details.tabId);
 
-    // Eğer bu sekmede aynı sunucudan zaten bir DASH/HLS manifest yakalandıysa,
-    // o sunucunun alt .mp4/.ts parçalarını listeye ekleme
     let host = "";
     try { host = new URL(url).hostname; } catch (_) {}
     if (!isManifest && host && list.some((x) => (x.kind === "DASH" || x.kind === "HLS") && x.url.includes(host))) {
       return;
     }
 
-    // Yeni bir DASH/HLS manifest geldiğinde aynı sunucudan önceden düşmüş alt .mp4 parçalarını temizle
     let filtered = list.filter((item) => {
       if (item.url === url) return false;
       if (isManifest && host && item.kind !== "DASH" && item.kind !== "HLS" && item.url.includes(host)) {
@@ -127,26 +137,38 @@ chrome.webRequest.onBeforeRequest.addListener(
   { urls: ["<all_urls>"] }
 );
 
-// Sekme kapandığında temizle
+// Sekme kapandığında yayınları ve anahtarları temizle
 chrome.tabs.onRemoved.addListener((tabId) => {
-  chrome.storage.session.remove(`tab_${tabId}`).catch(() => {});
+  chrome.storage.session.remove([`tab_${tabId}`, `keys_${tabId}`]).catch(() => {});
 });
 
-// Yeni sayfaya gidildiğinde önceki sayfanın linklerini temizle
+// Yeni sayfaya gidildiğinde önceki sayfanın linklerini ve anahtarlarını temizle
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading" && changeInfo.url) {
     setTabStreams(tabId, []);
+    chrome.storage.session.remove(`keys_${tabId}`).catch(() => {});
   }
 });
 
-// Popup'tan gelen mesajlar
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+// Content script ve Popup'tan gelen mesajlar
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.type === "SAVE_KEY" && sender.tab && sender.tab.id != null) {
+    addTabKey(sender.tab.id, msg.key).then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (msg.type === "GET_KEYS") {
+    getTabKeys(msg.tabId).then((keys) => sendResponse({ keys }));
+    return true;
+  }
   if (msg.type === "GET_STREAMS") {
     getTabStreams(msg.tabId).then((items) => sendResponse({ items }));
     return true;
   }
   if (msg.type === "CLEAR_STREAMS") {
-    setTabStreams(msg.tabId, []).then(() => sendResponse({ ok: true }));
+    setTabStreams(msg.tabId, []).then(() => {
+      chrome.storage.session.remove(`keys_${msg.tabId}`).catch(() => {});
+      sendResponse({ ok: true });
+    });
     return true;
   }
 });
