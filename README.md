@@ -10,6 +10,7 @@ Modern, hızlı ve çok temalı **DASH (`.mpd`) / HLS (`.m3u8`)** akış indirme
 
 - **Çift İndirme Motoru (`N_m3u8DL-RE` + `yt-dlp`):** `.mpd` / `.m3u8` yayınları için `N_m3u8DL-RE`; YouTube, Vimeo, Dailymotion, TikTok, X/Twitter, Instagram, Twitch ve doğrudan video dosyaları (`.mp4`, `.flv`, `.3gp`, `.webm`, `.mkv`, `.mov`, `.avi`, `.ts` vb.) için otomatik `yt-dlp`.
 - **Chrome Eklentisi (`chrome-extension/`):** Tarayıcıda açtığınız sayfalardaki yayınları ve YouTube videolarını tek tıkla **İndirici Pro**'ya veya **Toplu İndirme Kuyruğu**na gönderir (`--key ` önekini ve başlıklardaki `izle` ekini otomatik temizler).
+- **Sistem Tepsisi (System Tray - Arka Planda Çalışma):** Program simge durumuna küçültüldüğünde (`_` butonu veya üst bardaki `📥 Tepsi` butonu ile) görev çubuğundan gizlenip sağ alttaki sistem tepsisinde (gizli simgeler) arka planda kesintisiz çalışmaya devam eder. Fare ile simge üzerine gelindiğinde canlı ilerleme ve hız görünür; sağ tık menüsünden pencere açılabilir veya indirme durdurulabilir.
 - **Çok Renkli Canlı İlerleme & Hız Paneli:** Video (Yeşil), Ses (Turuncu), Altyazı (Mavi), Birleştirme/Muxing (Mor) ve Canlı Kayıt (Kırmızı) aşamalarını anlık hız (`MB/s`), inen boyut, parça sayısı ve kalan süre ile gösterir.
 - **4 Farklı Arayüz Teması:** Klasik Koyu (Catppuccin), Klasik Açık (Latte), macOS Koyu (Apple Dark) ve macOS Açık (Apple Light).
 - **JSON ile Toplu İndirme Kuyruğu:** Çoklu indirme listelerini (JSON) içe aktarıp bölüm adlarını düzenleyerek sırayla otomatik indirebilirsiniz.

@@ -23,10 +23,30 @@ try:
 except ImportError:
     winsound = None
 
+# SİSTEM TEPSİSİ (SYSTEM TRAY) MODÜLÜ VE GÜVENLİK YAMASI
+try:
+    import pystray
+    import pystray._win32 as pystray_win32
+    from PIL import Image
+
+    # Windows UIPI / Sandbox izin hatasını güvenle yut
+    _orig_msg_filter = getattr(pystray_win32.win32, "ChangeWindowMessageFilterEx", None)
+    if _orig_msg_filter:
+        def _guvenli_msg_filter(*args, **kwargs):
+            try:
+                return _orig_msg_filter(*args, **kwargs)
+            except Exception:
+                return False
+        pystray_win32.win32.ChangeWindowMessageFilterEx = _guvenli_msg_filter
+    PYSTRAY_MEVCUT = True
+except Exception:
+    pystray = None
+    PYSTRAY_MEVCUT = False
+
 # ============================================================================
 # DİNAMİK KLASÖR VE ARAÇ YAPILANDIRMASI (PORTABLE + KURULUM UYUMLU)
 # ============================================================================
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 CHROME_BRIDGE_PORT = 45821
 
 if getattr(sys, "frozen", False):
@@ -1182,6 +1202,10 @@ class IndiriciProApp:
         self.download_dir = Path(kayitli_klasor) if kayitli_klasor else DEFAULT_DOWNLOAD_DIR
         self.temp_work_dir = self.download_dir / "_temp"
         self.ses_bildirim_aktif = bool(self.ayarlar.get("sound_enabled", True))
+        self.tepsiye_kucult_aktif = bool(self.ayarlar.get("minimize_to_tray", True))
+        self.tray_icon = None
+        self._tepsi_bildirim_gosterildi = False
+        self._kucultuluyor = False
 
         self.gecmis = gecmis_yukle()
 
@@ -1198,6 +1222,11 @@ class IndiriciProApp:
         self._gecmis_tablosunu_yenile()
         self._ortam_kontrol()
         self._chrome_koprusunu_baslat()
+        self._tepsi_ikonunu_baslat()
+
+        # Pencere durum olayları (Simge durumuna küçültme ve Çıkış)
+        self.root.bind("<Unmap>", self._on_window_unmap)
+        self.root.protocol("WM_DELETE_WINDOW", self._on_pencere_kapatma)
 
     # ------------------------------------------------------------------------
     # ARAYÜZ OLUŞTURMA
@@ -1225,7 +1254,20 @@ class IndiriciProApp:
         )
         self.baslik_lbl.pack(side="left", padx=(4, 10))
 
-        # Sağ üst kontroller: Tema seçici + JSON + Geçmiş + Klasör Seç + Klasör Aç
+        # Sağ üst kontroller: Tema seçici + JSON + Geçmiş + Klasör Seç + Klasör Aç + Tepsi
+        self.tepsi_btn = tk.Button(
+            self.ust_frame,
+            text="📥 Tepsi",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            padx=9,
+            pady=4,
+            cursor="hand2",
+            command=self.sistem_tepsisine_kucult,
+        )
+        self.tepsi_btn.pack(side="right", padx=(4, 0))
+        self._tk_primary_btns.append(self.tepsi_btn)
+
         self.klasor_btn = tk.Button(
             self.ust_frame,
             text="📂 İndirilenler",
@@ -1236,7 +1278,7 @@ class IndiriciProApp:
             cursor="hand2",
             command=self.klasoru_ac,
         )
-        self.klasor_btn.pack(side="right", padx=(4, 0))
+        self.klasor_btn.pack(side="right", padx=4)
         self._tk_primary_btns.append(self.klasor_btn)
 
         self.klasor_sec_btn = tk.Button(
@@ -2531,6 +2573,147 @@ class IndiriciProApp:
             pass
 
     # ------------------------------------------------------------------------
+    # SİSTEM TEPSİSİ (SYSTEM TRAY) YÖNETİMİ
+    # ------------------------------------------------------------------------
+    def _tepsi_ikonunu_baslat(self):
+        if not PYSTRAY_MEVCUT:
+            return
+
+        def _arkaplan_tepsi():
+            try:
+                ico_path = ikon_bul()
+                image = None
+                if ico_path and ico_path.exists():
+                    try:
+                        image = Image.open(str(ico_path))
+                    except Exception:
+                        image = None
+                if not image:
+                    image = Image.new("RGBA", (64, 64), color=(67, 97, 238, 255))
+
+                menu = pystray.Menu(
+                    pystray.MenuItem("📂 İndirici Pro'yu Göster", self.sistem_tepsisinden_goster, default=True),
+                    pystray.MenuItem("📁 İndirilenler Klasörünü Aç", lambda icon, item: self.root.after(0, self.klasoru_ac)),
+                    pystray.Menu.SEPARATOR,
+                    pystray.MenuItem("⏹️ İndirmeyi Durdur", lambda icon, item: self.root.after(0, self.indirmeyi_durdur), enabled=lambda item: self.calisiyor),
+                    pystray.Menu.SEPARATOR,
+                    pystray.MenuItem("❌ Çıkış", lambda icon, item: self.root.after(0, self.uygulamayi_kapat)),
+                )
+
+                self.tray_icon = pystray.Icon(
+                    "IndiriciPro",
+                    image,
+                    f"İndirici Pro v{APP_VERSION}",
+                    menu=menu,
+                )
+                self.tray_icon.run()
+            except Exception:
+                pass
+
+        threading.Thread(target=_arkaplan_tepsi, daemon=True).start()
+
+    def _on_window_unmap(self, event):
+        """Kullanıcı pencereyi simge durumuna küçülttüğünde tetiklenir."""
+        if event.widget is self.root:
+            if self._kucultuluyor:
+                return
+            try:
+                if self.root.state() == "iconic":
+                    self._kucultuluyor = True
+                    self.root.after(10, self._arkaplana_kucult_islem)
+            except Exception:
+                pass
+
+    def _arkaplana_kucult_islem(self):
+        try:
+            if self.tepsiye_kucult_aktif and self.root.state() == "iconic":
+                self.sistem_tepsisine_kucult()
+        finally:
+            self._kucultuluyor = False
+
+    def sistem_tepsisine_kucult(self):
+        """Pencereyi gizleyip sağ alt tepside (arka planda) çalışmaya devam ettirir."""
+        try:
+            self.root.withdraw()
+            if not self._tepsi_bildirim_gosterildi:
+                self._tepsi_bildirim_gosterildi = True
+                self._tepsi_bildirim_gonder(
+                    "İndirici Pro Arka Planda",
+                    "Program sistem tepsisine (sağ alt köşe) küçültüldü.\nİndirmeler arka planda kesintisiz devam ediyor. Çift tıklayarak açabilirsiniz."
+                )
+        except Exception:
+            pass
+
+    def sistem_tepsisinden_goster(self, icon=None, item=None):
+        """Pencereyi sistem tepsisinden ekrana geri getirir."""
+        def _geri_getir():
+            try:
+                self.root.deiconify()
+                self.root.state("normal")
+                self.root.lift()
+                self.root.attributes("-topmost", True)
+                self.root.after(150, lambda: self.root.attributes("-topmost", False))
+                self.root.focus_force()
+            except Exception:
+                pass
+        self.root.after(0, _geri_getir)
+
+    def _tepsi_tooltip_guncelle(self, metin: str):
+        if not self.tray_icon:
+            return
+        try:
+            temiz = metin[:120] if len(metin) > 120 else metin
+            self.tray_icon.title = temiz
+        except Exception:
+            pass
+
+    def _tepsi_bildirim_gonder(self, baslik: str, mesaj: str):
+        if not self.tray_icon:
+            return
+        try:
+            self.tray_icon.notify(mesaj[:240], baslik[:60])
+        except Exception:
+            pass
+
+    def _on_pencere_kapatma(self):
+        """Kullanıcı pencerenin X (kapatma) butonuna bastığında."""
+        if self.calisiyor:
+            cevap = messagebox.askyesnocancel(
+                "İndirici Pro — İndirme Devam Ediyor",
+                "Şu anda aktif bir indirme işlemi devam ediyor!\n\n"
+                "• [EVET]: İndirmenin arka planda devam etmesi için Sistem Tepsisine Küçült.\n"
+                "• [HAYIR]: İndirmeyi durdur ve programdan tamamen Çık.\n"
+                "• [İPTAL]: Pencerede kal.",
+                icon="warning"
+            )
+            if cevap is True:
+                self.sistem_tepsisine_kucult()
+            elif cevap is False:
+                self.uygulamayi_kapat()
+        else:
+            self.uygulamayi_kapat()
+
+    def uygulamayi_kapat(self):
+        """Programı tamamen sonlandırır ve tepsiden temizler."""
+        if self.calisiyor and self.aktif_islem:
+            self.kullanici_durdurdu = True
+            try:
+                self.aktif_islem.terminate()
+            except Exception:
+                pass
+
+        if self.tray_icon:
+            try:
+                self.tray_icon.stop()
+            except Exception:
+                pass
+
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------------
     # OLAY YÖNETİCİLERİ VE KONTROLLER
     # ------------------------------------------------------------------------
     def _ortam_kontrol(self):
@@ -2771,6 +2954,18 @@ class IndiriciProApp:
                 self.parca_lbl.configure(text=f"🧩 Parça: {bilgi['segments']}")
             if "eta" in bilgi:
                 self.eta_lbl.configure(text=f"⏱ Kalan Süre: {bilgi['eta']}")
+
+            # Sistem tepsisi tooltip güncellemesi
+            if self.tray_icon and ("percent" in bilgi or "stage" in bilgi):
+                p = bilgi.get("percent")
+                sp = bilgi.get("speed", "")
+                if p is not None:
+                    parcalar = [f"İndirici Pro: %{p:.1f}"]
+                    if sp:
+                        parcalar.append(sp)
+                    self._tepsi_tooltip_guncelle(" | ".join(parcalar))
+                elif bilgi.get("stage"):
+                    self._tepsi_tooltip_guncelle(f"İndirici Pro: {bilgi['stage']}")
         self.root.after(0, _uygula)
 
     # ------------------------------------------------------------------------
@@ -3433,6 +3628,8 @@ class IndiriciProApp:
                 self._hata_yaz(rapor)
                 self._log_yaz("\n" + "=" * 75 + "\n" + rapor + "\n")
                 bildirim_sesi_cal("success", self.ses_bildirim_aktif)
+                self._tepsi_bildirim_gonder("✅ İndirme Tamamlandı", f"{gorev['final_name']} başarıyla kaydedildi.")
+                self._tepsi_tooltip_guncelle(f"İndirici Pro - Tamamlandı: {gorev['final_name']}")
                 q_idx = gorev.get("queue_index", -1)
                 if 0 <= q_idx < len(self.kuyruk):
                     self.kuyruk[q_idx]["status"] = "✅ Tamamlandı"
@@ -3441,6 +3638,7 @@ class IndiriciProApp:
                     self.root.after(500, self._sonraki_kuyruk_ogesini_baslat)
             elif self.kullanici_durdurdu:
                 self._gecmis_durum_guncelle(url, "⏹ Durduruldu")
+                self._tepsi_tooltip_guncelle(f"İndirici Pro v{APP_VERSION}")
                 q_idx = gorev.get("queue_index", -1)
                 if 0 <= q_idx < len(self.kuyruk):
                     self.kuyruk[q_idx]["status"] = "⏹ Durduruldu"
@@ -3449,6 +3647,8 @@ class IndiriciProApp:
                 self._gecmis_durum_guncelle(url, "❌ Hatalı")
                 self._ilerleme_guncelle({"stage": "❌ İndirme Hatası (Log korundu)"}, zorla=True)
                 bildirim_sesi_cal("error", self.ses_bildirim_aktif)
+                self._tepsi_bildirim_gonder("❌ İndirme Hatası", f"{gorev['final_name']} indirilirken bir hata oluştu.")
+                self._tepsi_tooltip_guncelle(f"İndirici Pro - Hata: {gorev['final_name']}")
                 # C# unhandled exception gibi sadece ekrana düşen hataları da log dosyasına ekle
                 if log_file and log_file.exists() and tum_cikti:
                     try:
@@ -3473,4 +3673,11 @@ class IndiriciProApp:
 if __name__ == "__main__":
     root = tk.Tk()
     app = IndiriciProApp(root)
-    root.mainloop()
+    try:
+        root.mainloop()
+    finally:
+        if getattr(app, "tray_icon", None):
+            try:
+                app.tray_icon.stop()
+            except Exception:
+                pass

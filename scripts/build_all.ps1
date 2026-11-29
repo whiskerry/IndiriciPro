@@ -27,6 +27,9 @@ Write-Host "[1/4] PyInstaller ile IndiriciPro.exe derleniyor..." -ForegroundColo
     --name IndiriciPro `
     --icon "$Root\assets\app_icon.ico" `
     --add-data "$Root\assets;assets" `
+    --hidden-import pystray._win32 `
+    --hidden-import PIL `
+    --hidden-import PIL.Image `
     --distpath "$StageDist" `
     --workpath "$Root\build" `
     --specpath "$Root\build" `
