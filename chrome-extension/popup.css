@@ -6,9 +6,9 @@
 }
 
 body {
-  width: 410px;
+  width: 420px;
   min-height: 260px;
-  max-height: 540px;
+  max-height: 560px;
   background: #1c1c1e;
   color: #f5f5f7;
   display: flex;
@@ -86,6 +86,40 @@ body {
   font-size: 11px;
   color: #98989d;
   font-weight: 600;
+  gap: 8px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-pill {
+  background: rgba(255, 159, 10, 0.15);
+  border: 1px solid rgba(255, 159, 10, 0.35);
+  color: #ffb340;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: 999px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.btn-pill:hover {
+  background: rgba(255, 159, 10, 0.28);
+  color: #ffffff;
+}
+
+.btn-pill.active {
+  background: rgba(10, 132, 255, 0.2);
+  border-color: rgba(10, 132, 255, 0.45);
+  color: #64d2ff;
+}
+
+.btn-pill.hidden {
+  display: none;
 }
 
 .btn-ghost {
@@ -115,8 +149,25 @@ body {
   text-align: center;
   color: #98989d;
   font-size: 12px;
-  line-height: 1.5;
-  padding: 28px 12px;
+  line-height: 1.55;
+  padding: 24px 12px;
+}
+
+.btn-inline-show {
+  margin-top: 10px;
+  background: rgba(255, 159, 10, 0.18);
+  border: 1px solid rgba(255, 159, 10, 0.4);
+  color: #ffb340;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.btn-inline-show:hover {
+  background: rgba(255, 159, 10, 0.3);
+  color: #ffffff;
 }
 
 .card {
@@ -127,6 +178,17 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.card.main-stream {
+  border-color: rgba(48, 209, 88, 0.45);
+  box-shadow: 0 0 0 1px rgba(48, 209, 88, 0.12);
+}
+
+.card.trailer-stream {
+  opacity: 0.72;
+  border-style: dashed;
+  border-color: #48484a;
 }
 
 .card-top {
@@ -152,6 +214,13 @@ body {
   flex-shrink: 0;
 }
 
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
 .badge {
   font-size: 10px;
   font-weight: 700;
@@ -164,6 +233,37 @@ body {
 .badge.kind {
   background: rgba(255, 214, 10, 0.16);
   color: #ffd60a;
+}
+
+.badge.main {
+  background: rgba(48, 209, 88, 0.2);
+  color: #30d158;
+}
+
+.badge.live {
+  background: rgba(255, 69, 58, 0.22);
+  color: #ff6961;
+}
+
+.badge.trailer {
+  background: rgba(255, 159, 10, 0.18);
+  color: #ffb340;
+}
+
+.badge.dur {
+  background: rgba(255, 255, 255, 0.08);
+  color: #d1d1d6;
+}
+
+.badge.res {
+  background: rgba(191, 90, 242, 0.2);
+  color: #da8fff;
+}
+
+.badge.keymatch {
+  background: rgba(48, 209, 88, 0.28);
+  color: #5ef284;
+  border: 1px solid rgba(48, 209, 88, 0.45);
 }
 
 .card-url {
